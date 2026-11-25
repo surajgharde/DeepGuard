@@ -18,14 +18,14 @@ const BRANCHES: { name: string; model: string; icon: IconName; body: string }[] 
       "Faces are detected and cropped frame by frame, then classified by an EfficientNet-B0 " +
       "backbone fine-tuned on manipulated and authentic face crops. It responds to blending " +
       "seams, inconsistent skin texture and frequency artefacts left by generative models. " +
-      "Grad-CAM is used to expose which regions drove each frame-level decision.",
+      "Visual evidence is used to expose which regions drove each frame-level decision.",
   },
   {
     name: "Audio branch",
-    model: "Wav2Vec2 + MLP",
+    model: "Audio features + MLP",
     icon: "waveform",
     body:
-      "The audio track is embedded with a pre-trained Wav2Vec2 encoder and classified by a " +
+      "The learned audio branch uses compact spectral/MFCC features and a " +
       "lightweight MLP head. Synthetic and converted speech tends to leave characteristic " +
       "traces in the spectral envelope, formant transitions and periodicity that survive " +
       "re-encoding.",
@@ -35,7 +35,7 @@ const BRANCHES: { name: string; model: string; icon: IconName; body: string }[] 
     model: "SyncNet-style AV scoring",
     icon: "lips",
     body:
-      "A SyncNet-style two-stream network compares short windows of mouth-region video " +
+      "Mouth motion is compared with the audio speech-energy envelope over short windows " +
       "against the corresponding audio to score audio-visual alignment. Face-swap and " +
       "voice-cloning pipelines frequently break this coupling even when each stream looks " +
       "convincing in isolation.",

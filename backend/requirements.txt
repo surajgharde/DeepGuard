@@ -11,9 +11,12 @@ numpy==2.2.1
 opencv-python==4.10.0.84
 imageio-ffmpeg==0.5.1
 
-# --- For a future trained pipeline (kept commented so the stack stays light) ---
-# torch==2.5.1
-# torchvision==0.20.1
-# torchaudio==2.5.1
-# transformers==4.47.1
-# facenet-pytorch==2.6.0
+# --- Learned research pipeline (free/local; CPU works, GPU recommended for training) ---
+torch>=2.5,<3
+torchvision>=0.20,<1
+librosa>=0.10,<1
+# Pinned: the shipped weights/*.joblib artefacts were pickled with 1.6.1.
+# Newer scikit-learn cannot unpickle them (SimpleImputer.transform raises
+# AttributeError: '_fill_dtype'), which fails every learned-pipeline job.
+scikit-learn==1.6.1
+joblib>=1.4,<2

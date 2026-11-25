@@ -34,7 +34,7 @@ Every result carries this caveat in its `notes`, on the result page, and in the 
 | --- | --- |
 | `heuristic` *(default)* | Measures the file. Deterministic. Described above. |
 | `mock` | **Never opens the video.** Verdict is `random() < 0.5` and scores are drawn from a distribution. UI development only; the result page shows a red demo warning. |
-| `real` | Unimplemented PyTorch stub — raises `NotImplementedError`. |
+| `real` | **Trained ML branches** in `ml/` — EfficientNet-B4 (DeepfakeBench weights), Wav2Vec2+AASIST (DeepFense) and SyncNet, with a fusion head. Needs torch and ~7.5 GB of checkpoints; see [The trained pipeline](#the-trained-pipeline-ml). Reports `real-zeroshot-*` until the branch heads are trained, and the result page says so. |
 
 ```
 DeepGuard/
@@ -155,48 +155,159 @@ label and is excluded from fusion — check `notes` for which branches contribut
 
 ---
 
-## Training a real model
+## The trained pipeline (`ml/`)
 
-This is the work that would give the system a defensible accuracy figure. It is **not**
-started — `RealPipeline` is a stub.
+Everything for the trained detector lives in `ml/`, independent of the web app. The backend
+consumes exactly one entry point, `ml/inference.py`, and the API response schema is unchanged.
 
-1. **Get a labelled corpus.** FaceForensics++, DFDC or Celeb-DF. All are access-gated behind
-   a signed research agreement and run to hundreds of gigabytes.
-2. **Get a CUDA GPU.** Not optional. Fine-tuning even a single EfficientNet-B0 visual branch
-   is impractical on integrated graphics; the full four-branch stack is a multi-GPU job.
-   Colab / Kaggle / RunPod are the usual routes if no local card is available.
-3. Uncomment the torch/transformers block in `backend/requirements.txt` and install it.
-4. Write the training scripts (dataset loaders, augmentation, per-branch training, fusion
-   head, held-out evaluation). None of this exists yet.
-5. Fill in the `TODO` blocks in `backend/app/inference/real.py`:
-   - load the checkpoints in `__init__` and set `self._loaded = True`
-   - decode frames + detect faces, write a thumbnail into `output_dir`
-   - run the visual / audio / lip-sync branches, writing genuine Grad-CAM overlays
-     (real gradients, unlike the heuristic pipeline's measured artefact map) into `output_dir`
-   - fuse the branch outputs and return a `ResultDict`
-6. Set `DEEPGUARD_PIPELINE=real` and restart.
-7. **Report the held-out metrics**, and only then quote an accuracy number anywhere.
+**Current state:** the code is complete and tested end to end, but **no model has been trained
+yet** — FakeAVCeleb is distributed by request and had not arrived. Until branch heads exist the
+pipeline runs the pretrained backbones zero-shot, reports `model_version: real-zeroshot-*`, and
+the result page shows a banner saying so. No accuracy figure exists anywhere in this repository.
 
-The heuristic pipeline is a reasonable baseline to compare a trained model against — it is
-reproducible and its features are documented per-branch in `app/inference/signals/`.
+### Hardware reality
 
-The contract lives in `backend/app/inference/base.py`:
+There is no CUDA GPU on the target machine, so throughput was **measured** rather than assumed
+(`ml/outputs/bench_cpu.json`; Intel Core Ultra / Iris Xe, 14 threads, torch 2.8.0+cpu):
 
-```python
-class InferencePipeline(ABC):
-    @abstractmethod
-    def analyze(
-        self,
-        video_path: Path,
-        progress_callback: ProgressCallback,  # (stage, percent, message) -> None
-        output_dir: Path,
-    ) -> ResultDict: ...
+| Branch | Configuration | Train (fwd+bwd) | Inference |
+|---|---|---|---|
+| visual | EfficientNet-B0 @ 224 | 8.99 img/s | 38.5 img/s |
+| visual | EfficientNet-B4 @ 380 | 1.12 img/s | 5.9 img/s |
+| audio | Wav2Vec2-base, 4 s clip | 0.31 clip/s | 1.35 clip/s |
+| preprocess | Haar face detection | — | 24.7 img/s |
+
+B4 end-to-end would need roughly 56 hours per epoch. So the design is **trained heads over
+frozen pretrained representations**, with one genuinely fine-tuned branch (B0) as the
+comparison. Any write-up must describe it that way — it is not full fine-tuning of three
+branches.
+
+```bash
+python -m ml.bench.cpu_throughput      # re-measure before trusting these on a new machine
 ```
 
-Call `progress_callback` with the stage keys in `STAGES` and their progress bands
-(`extracting_frames` 0-20, `visual_analysis` 20-45, `audio_analysis` 45-65,
-`lipsync_analysis` 65-85, `fusion` 85-100) and the existing progress UI just works.
-`/health` reports `models_loaded` from the pipeline's `is_loaded` property.
+### 1. Setup
+
+Install **outside** the OneDrive-synced project folder, or OneDrive will sync gigabytes of
+wheels and lock files mid-run:
+
+```powershell
+python -m venv C:\Users\<you>\.venvs\deepguard-ml
+$py = "C:\Users\<you>\.venvs\deepguard-ml\Scripts\python.exe"
+& $py -m pip install -r ml/requirements-cpu.txt --extra-index-url https://download.pytorch.org/whl/cpu
+& $py -m pip install "numpy<2.2" deepfense efficientnet_pytorch python_speech_features
+```
+
+Then fetch the checkpoints and vendor SyncNet (none of it is committed):
+
+```bash
+python -m ml.scripts.download_weights --list    # what it fetches, from where, under which licence
+python -m ml.scripts.download_weights           # ~7.5 GB; resumes if the connection drops
+python -m ml.scripts.vendor_repos               # clones joonson/syncnet_python (MIT)
+```
+
+Point `paths.cache_root` and `paths.weights_root` in `ml/configs/base.yaml` at a **local
+drive** — the preprocessing cache runs to tens of GB and must not sit inside OneDrive.
+
+### 2. Data preparation
+
+FakeAVCeleb is request-only: fill in the form linked from the
+[dataset page](https://sites.google.com/view/fakeavcelebdash-lab/download). For DFDC, download
+**only the public test set** — the ~410 GB training set is never used and would not fit.
+
+Its directory layout and metadata column names are not publicly documented, so the parser
+discovers them rather than assuming. Always inspect first:
+
+```bash
+python -m ml.data.metadata --root "D:/datasets/FakeAVCeleb_v1.2" --inspect
+
+python -m ml.data.metadata --root "D:/datasets/FakeAVCeleb_v1.2" --out ml/outputs/manifest.csv
+python -m ml.data.splits   --manifest ml/outputs/manifest.csv --out-dir ml/outputs/splits --seed 42
+python -m ml.data.preprocess --manifest ml/outputs/manifest.csv --dataset fakeavceleb --limit 200
+python -m ml.data.preprocess --manifest ml/outputs/manifest.csv --dataset fakeavceleb
+```
+
+Splitting is **by identity, never by video** — the same person appearing in two splits lets a
+model score well by recognising faces instead of detecting manipulation.
+`manifest_provenance.json` records how every field was resolved, and `splits/split_report.json`
+the counts per split, per category and per branch label.
+
+Per-branch class balance differs sharply, which is why imbalance handling is configured per
+branch rather than globally: visual 1:19, audio roughly balanced, overall 1:39. An
+identity-wise test split holds only about 75 genuine videos, so bootstrap confidence intervals
+are on by default.
+
+Cross-dataset (never trained on):
+
+```bash
+python -m ml.data.dfdc --root "D:/datasets/dfdc_test" --inspect
+python -m ml.data.dfdc --root "D:/datasets/dfdc_test" --out ml/outputs/dfdc_manifest.csv
+python -m ml.data.preprocess --manifest ml/outputs/dfdc_manifest.csv --dataset dfdc \
+    --root "D:/datasets/dfdc_test"
+```
+
+### 3. Training
+
+Extract the frozen features once, then train each head (seconds per epoch afterwards):
+
+```bash
+python -m ml.train.extract_features --branch visual  --split train val test
+python -m ml.train.extract_features --branch audio   --split train val test
+python -m ml.train.extract_features --branch lipsync --split train val test
+
+python -m ml.train.train_branch --branch visual  --variant frozen
+python -m ml.train.train_branch --branch audio   --variant frozen
+python -m ml.train.train_branch --branch lipsync --variant frozen
+
+# the end-to-end fine-tuned comparison run
+python -m ml.train.train_branch --branch visual --variant finetune_b0
+```
+
+Every run selects on **validation AUC** (not loss) with early stopping, and writes
+`<run>_best.pt`, `<run>_history.json` and `<run>_curves.png/.svg` at 300 dpi side by side.
+Seeding note: build the model *after* `seed_everything(seed)` — the CLI does; see the docstring
+on `ml.train.train_branch.train` for why.
+
+### 4. Evaluation
+
+```bash
+python -m ml.eval.evaluate --cross-dataset dfdc
+```
+
+Produces `ml/outputs/results.md`, `results.json` and `figures/` (ROC overlay, confusion matrix,
+ablation bars; 300 dpi PNG + SVG). The ablation covers each branch alone, each pair and all
+three under four fusion rules (single, simple average, logistic regression, MLP) — 15
+configurations, each with bootstrap confidence intervals.
+
+**AUC is the headline metric.** Accuracy is reported but never led with: at 1:39 imbalance a
+detector that always answers "fake" scores about 0.975 accuracy and is worthless.
+
+### 5. Running the app on it
+
+```powershell
+cd backend
+$env:DEEPGUARD_PIPELINE = "real"
+python run.py
+```
+
+`/health` reports which branches actually loaded. A branch whose weights or dependencies are
+missing is simply unavailable: it is masked out of fusion and the result explains why, rather
+than defaulting to 0.5. Checkpoints load **once**, at startup.
+
+### Tests
+
+```bash
+python -m pytest ml/tests -q        # 104 tests, no dataset required
+python -m pytest backend/tests -q   # 12 integration tests over the real pipeline
+```
+
+The ML tests run against a synthetic release with FakeAVCeleb's exact shape and 1-in-40 genuine
+rate, so manifest parsing, identity-leakage, metrics, the training loop and the evaluation
+output are all verified without the dataset present. To enable the labelled-sample test, drop
+one genuine clip into `backend/tests/fixtures/real/` and one manipulated clip into
+`backend/tests/fixtures/fake/`.
+
+See [CREDITS.md](CREDITS.md) for what was reused, what was built here, and under which licence.
 
 ---
 
@@ -223,8 +334,9 @@ backend/
       signals/         scan.py (decode + face detect), visual.py, audio.py,
                        lipsync.py, scoring.py (all operating points live here)
       mock.py          MockPipeline - random, never opens the video
-      real.py          RealPipeline stub - not implemented
+      real.py          RealPipeline - thin adapter onto ml/inference.py
   uploads/  outputs/   local file storage
+  tests/               integration tests for the real pipeline
 
 frontend/src/
   app/
@@ -238,6 +350,22 @@ frontend/src/
   hooks/useJobPolling.ts        2 s polling, stops on terminal state
   lib/                          api.ts (typed client), types.ts (mirrors Pydantic),
                                 config.ts (env), format.ts, report.ts (jsPDF)
+```
+
+```
+ml/                    the trained pipeline (independent of the web app)
+  configs/base.yaml    every path, hyperparameter and design switch; seed 42
+  bench/               measured CPU throughput that the design is sized from
+  common/config.py     YAML loading, --set overrides, seeding, git SHA
+  data/                metadata.py splits.py faces.py preprocess.py dfdc.py
+  branches/            visual.py (B4/B0), audio.py (DeepFense), lipsync.py (SyncNet)
+  train/               datasets.py extract_features.py train_branch.py common.py
+  fusion/              models.py (average / logistic / MLP), assemble.py
+  eval/                metrics.py (AUC, EER, bootstrap CIs), plots.py, evaluate.py
+  inference.py         load-once serving entry point used by the backend
+  scripts/             download_weights.py, vendor_repos.py
+  outputs/             results.md/json, figures, bench_cpu.json (caches git-ignored)
+  third_party/         vendored SyncNet (git-ignored)
 ```
 
 ---

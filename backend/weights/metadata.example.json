@@ -1,0 +1,8 @@
+{
+  "dataset": "FakeAVCeleb",
+  "seed": 42,
+  "visual": "EfficientNet-B0 pretrained backbone + logistic regression head",
+  "audio": "MFCC/log-mel/spectral features + MLP",
+  "lipsync": "mouth-motion/speech-envelope cross-correlation",
+  "fusion": "logistic regression on modality scores"
+}

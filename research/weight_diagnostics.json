@@ -1,0 +1,111 @@
+{
+  "visual": {
+    "file": "visual_head.joblib",
+    "estimator": "LogisticRegression",
+    "n_features_in": 1280,
+    "feature_source": "mean-pooled EfficientNet-B0 embedding",
+    "class_weight": "balanced",
+    "n_iter": [
+      85
+    ],
+    "intercept": 6.050505958799579,
+    "coef_l2_norm": 6.843531148347029,
+    "stored_test_predictions": false
+  },
+  "audio": {
+    "file": "audio_head.joblib",
+    "estimator": "MLPClassifier",
+    "n_features_in": 148,
+    "feature_source": "MFCC + delta + log-mel + RMS + ZCR statistics",
+    "stored_test_predictions": false,
+    "n_training_samples": 320,
+    "hidden_layer_sizes": [
+      64,
+      32
+    ],
+    "epochs_run": 17,
+    "early_stopping": true,
+    "validation_accuracy_best": 0.90625,
+    "validation_accuracy_final": 0.90625,
+    "validation_curve": [
+      0.65625,
+      0.78125,
+      0.78125,
+      0.84375,
+      0.875,
+      0.90625,
+      0.90625,
+      0.90625,
+      0.90625,
+      0.90625,
+      0.875,
+      0.875,
+      0.875,
+      0.875,
+      0.875,
+      0.90625,
+      0.90625
+    ],
+    "validation_split_size": 32,
+    "validation_correct_approx": 29,
+    "loss_first": 0.7599463587832839,
+    "loss_last": 0.14174796567760803
+  },
+  "fusion": {
+    "file": "fusion_head.joblib",
+    "estimator": "SimpleImputer + StandardScaler + LogisticRegression",
+    "n_features_in": 4,
+    "feature_order": [
+      "visual",
+      "audio",
+      "lipsync",
+      "lipsync_available"
+    ],
+    "imputation_strategy": "median",
+    "intercept": 0.980574591942575,
+    "n_iter": [
+      7
+    ],
+    "features": [
+      {
+        "feature": "visual",
+        "train_median": 0.5308683155870095,
+        "train_mean": 0.5186577263925857,
+        "train_std": 0.39625006919653244,
+        "coefficient": 1.6009882398696222,
+        "abs_coefficient": 1.6009882398696222,
+        "relative_influence": 0.41131288863044263
+      },
+      {
+        "feature": "audio",
+        "train_median": 0.3871803879737854,
+        "train_mean": 0.4762961228549102,
+        "train_std": 0.38632584800038056,
+        "coefficient": 1.8314437183330137,
+        "abs_coefficient": 1.8314437183330137,
+        "relative_influence": 0.4705196374290519
+      },
+      {
+        "feature": "lipsync",
+        "train_median": 0.3100305010208528,
+        "train_mean": 0.30654833006040644,
+        "train_std": 0.13411083792959272,
+        "coefficient": 0.23079246062734637,
+        "abs_coefficient": 0.23079246062734637,
+        "relative_influence": 0.05929332351778678
+      },
+      {
+        "feature": "lipsync_available",
+        "train_median": 1.0,
+        "train_mean": 0.959375,
+        "train_std": 0.1974198809010882,
+        "coefficient": 0.2291608774355133,
+        "abs_coefficient": 0.2291608774355133,
+        "relative_influence": 0.05887415042271871
+      }
+    ],
+    "stored_test_predictions": false,
+    "n_training_samples": 320,
+    "lipsync_measurable_fraction": 0.959375
+  }
+}

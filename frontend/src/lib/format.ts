@@ -41,7 +41,7 @@ export const MODALITY_META: Record<
   },
   lipsync: {
     title: "Lip-sync",
-    branch: "SyncNet-style AV sync scoring",
+    branch: "Mouth-motion / speech-envelope sync scoring",
     blurb: "Alignment between lip motion and speech",
   },
 };

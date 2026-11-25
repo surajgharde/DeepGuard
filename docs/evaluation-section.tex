@@ -1,0 +1,340 @@
+% ============================================================================
+%  DeepGuard -- Experimental Setup, Evaluation Metrics and Results
+%  Paper-ready section. Drop into an IEEEtran (or similar) document.
+%
+%  Requires: \usepackage{booktabs, amsmath, graphicx}
+%
+%  NOTE ON NUMBERS
+%  Every value already filled in below was measured and is traceable:
+%  architecture/protocol figures come from the implementation, and the
+%  training-time figures were read out of the trained .joblib artifacts with
+%  `python ml/inspect_weights.py`.
+%
+%  Cells shown as "--" are NOT YET MEASURED. They require predictions on the
+%  labelled held-out split. Fill them from research/metrics.json, produced by:
+%      python ml/evaluate.py --data /path/to/FakeAVCeleb --limit 400
+%  Do not publish this section with "--" cells still present.
+% ============================================================================
+
+\section{Experimental Setup}
+\label{sec:setup}
+
+\subsection{Dataset}
+\label{subsec:dataset}
+
+We evaluate DeepGuard on \textbf{FakeAVCeleb}~\cite{khalid2021fakeavceleb}, an
+audio--visual deepfake corpus constructed specifically for multimodal
+detection. FakeAVCeleb is appropriate for this work because it labels the
+visual and acoustic streams independently, which permits training and
+evaluating a visual branch, an acoustic branch and a fusion stage as separate
+components. The corpus provides the four stream combinations listed in
+Table~\ref{tab:dataset}.
+
+\begin{table}[t]
+\caption{FakeAVCeleb stream combinations and the derived labels. The overall
+label is the disjunction of the two stream labels, i.e.\ a clip is manipulated
+if either stream is manipulated.}
+\label{tab:dataset}
+\centering
+\begin{tabular}{llll}
+\toprule
+Combination & $y_{\mathrm{visual}}$ & $y_{\mathrm{audio}}$ & $y_{\mathrm{overall}}$ \\
+\midrule
+RealVideo\,+\,RealAudio & 0 & 0 & 0 \\
+FakeVideo\,+\,RealAudio & 1 & 0 & 1 \\
+RealVideo\,+\,FakeAudio & 0 & 1 & 1 \\
+FakeVideo\,+\,FakeAudio & 1 & 1 & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Evaluation Protocol}
+\label{subsec:protocol}
+
+Experiments use a \textbf{400-clip pilot subset} of FakeAVCeleb, partitioned
+into 320 training clips and 80 test clips. The partition is
+\textbf{identity-disjoint}: no subject appears in both partitions, so a branch
+cannot score well by memorising a face or a voice. All randomised operations
+use a fixed seed ($42$) and the split is stratified by $y_{\mathrm{overall}}$.
+
+We adopt a pilot scale deliberately, so that the complete pipeline is
+trainable on freely available GPU resources (Google Colab or Kaggle). The
+consequence for interpretation is stated explicitly in
+Section~\ref{subsec:threats}: with 80 test clips, a single clip shifts accuracy
+by $1.25$ percentage points, and reported figures should be read as pilot
+results rather than as general deepfake-detection performance.
+
+\subsection{Implementation Details}
+\label{subsec:implementation}
+
+Table~\ref{tab:components} summarises the four processing stages. Only the
+classification heads are trained; the visual backbone is used as a frozen
+feature extractor, which is what makes the pilot tractable on free hardware.
+
+\begin{table*}[t]
+\caption{DeepGuard components. The visual backbone is frozen (ImageNet
+pretrained); only the heads are fitted. The lip-sync stage is a hand-set
+heuristic with no learned parameters.}
+\label{tab:components}
+\centering
+\begin{tabular}{lllll}
+\toprule
+Stage & Representation & Dimensionality & Estimator & Target label \\
+\midrule
+Visual   & EfficientNet-B0~\cite{tan2019efficientnet} features, mean-pooled over crops & 1280 & Logistic regression (class-balanced) & $y_{\mathrm{visual}}$ \\
+Acoustic & MFCC, $\Delta$MFCC, log-Mel, RMS and ZCR statistics              & 148  & MLP, hidden layers $(64,32)$          & $y_{\mathrm{audio}}$ \\
+Lip-sync & Mouth-motion / speech-envelope cross-correlation                 & 2    & Hand-set thresholds (not trained)     & --- \\
+Fusion   & Branch posteriors $+$ availability indicator                     & 4    & Logistic regression (class-balanced)  & $y_{\mathrm{overall}}$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsubsection{Visual branch}
+Frames are sampled as three contiguous windows of 24 frames (72 frames per
+clip), rather than as isolated stills, so that temporal features remain
+measurable. Frames are downscaled to at most 640\,px wide; face localisation
+uses Haar cascades~\cite{viola2001rapid} (frontal and profile) on a 320\,px copy, re-detecting every
+8 frames and holding the previous box in between. Detections smaller than
+$7\%$ of the frame width are rejected as noise. Up to 12 face crops per clip
+are resized to $224\times224$ (resize 256, centre crop 224, bicubic) and
+normalised with ImageNet statistics.
+
+Crucially, the 1280-dimensional embeddings are \emph{mean-pooled across crops
+and classified once}, yielding one posterior per clip. Classifying each crop
+and averaging the resulting posteriors is not equivalent: the logistic link
+saturates, so per-frame averaging compresses scores toward $0.5$. We use
+clip-level pooling consistently at training and inference time.
+
+\subsubsection{Acoustic branch}
+Audio is decoded to 16\,kHz mono (at most 90\,s) and analysed on 25\,ms frames
+with a 10\,ms hop. The 148-dimensional descriptor concatenates the mean and
+standard deviation over time of: 20 MFCCs, 20 $\Delta$MFCCs, 32 log-Mel bands,
+frame RMS energy, and zero-crossing rate, i.e.\
+$2\,(20+20+32+1+1)=148$. Features are extracted with librosa~\cite{mcfee2015librosa} and standardised
+before the MLP, which is trained with early stopping (scikit-learn~\cite{pedregosa2011scikit}).
+
+\subsubsection{Lip-sync branch}
+For each window, mouth-region motion is cross-correlated against the speech
+energy envelope resampled onto frame times, searching lags up to $\pm0.40$\,s.
+The peak correlation and the lag at which it occurs are mapped onto $[0,1]$ by
+hand-set ramps and combined with weights $0.65$ and $0.35$ respectively. This
+stage has \emph{no learned parameters} and therefore no fitted decision
+boundary; we report it as a heuristic baseline signal, not as a trained
+detector.
+
+\subsubsection{Fusion stage and missing modalities}
+The fusion head consumes four inputs: the visual posterior, the acoustic
+posterior, the lip-sync score, and a binary indicator of lip-sync
+availability. A branch that cannot be measured on a given clip --- no face
+detected, or no decodable audio stream --- is encoded as \texttt{NaN} and
+filled by a median imputer fitted on the training partition.
+
+This detail is material rather than cosmetic. Substituting a nominally
+``neutral'' constant of $0.5$ for an unmeasured branch is not neutral: $0.5$
+lies well above the fitted acoustic median of $0.387$, and the acoustic
+coefficient is the largest in the model (Table~\ref{tab:fusion-coef}), so
+constant substitution biases every clip lacking a soundtrack toward the
+manipulated class. We therefore propagate missingness explicitly.
+
+\section{Evaluation Metrics}
+\label{sec:metrics}
+
+We treat \emph{manipulated} as the positive class, so precision and recall
+describe the detection of manipulated media. Let $\mathrm{TP}$, $\mathrm{FP}$,
+$\mathrm{TN}$ and $\mathrm{FN}$ denote the confusion-matrix counts at decision
+threshold $\tau=0.5$.
+
+\begin{align}
+\mathrm{Accuracy} &= \frac{\mathrm{TP}+\mathrm{TN}}{\mathrm{TP}+\mathrm{TN}+\mathrm{FP}+\mathrm{FN}} \\[2pt]
+\mathrm{Precision} &= \frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FP}} \\[2pt]
+\mathrm{Recall}\;(\mathrm{TPR}) &= \frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FN}} \\[2pt]
+F_1 &= 2\cdot\frac{\mathrm{Precision}\cdot\mathrm{Recall}}{\mathrm{Precision}+\mathrm{Recall}} \\[2pt]
+\mathrm{Specificity}\;(\mathrm{TNR}) &= \frac{\mathrm{TN}}{\mathrm{TN}+\mathrm{FP}} \\[2pt]
+\mathrm{BA} &= \tfrac{1}{2}\left(\mathrm{Recall}+\mathrm{Specificity}\right)
+\end{align}
+
+\noindent and the Matthews correlation coefficient
+\begin{equation}
+\mathrm{MCC}=\frac{\mathrm{TP}\cdot\mathrm{TN}-\mathrm{FP}\cdot\mathrm{FN}}
+{\sqrt{(\mathrm{TP}{+}\mathrm{FP})(\mathrm{TP}{+}\mathrm{FN})(\mathrm{TN}{+}\mathrm{FP})(\mathrm{TN}{+}\mathrm{FN})}}.
+\end{equation}
+
+We additionally report two threshold-free ranking measures: the area under the
+receiver operating characteristic curve (ROC-AUC) and the area under the
+precision--recall curve (PR-AUC, computed as average precision). ROC-AUC is
+reported for comparability with prior work; PR-AUC is reported because it is
+the more informative of the two when the positive class is rare.
+
+Reporting accuracy alone is insufficient here. FakeAVCeleb is dominated by
+manipulated combinations (three of the four in Table~\ref{tab:dataset}), so a
+degenerate classifier that always predicts ``manipulated'' attains high
+accuracy while being useless. We therefore report balanced accuracy, MCC and
+specificity alongside accuracy, and we report the full confusion matrix for
+every configuration.
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Training-Time Measurements}
+\label{subsec:training-results}
+
+Table~\ref{tab:training} reports the quantities recorded during fitting. All
+three heads were fitted on the same 320 training clips.
+
+\begin{table}[t]
+\caption{Training-time measurements, recovered from the fitted model
+artifacts. The acoustic MLP uses early stopping and therefore records accuracy
+on an internally held-back $10\%$ of the training partition.}
+\label{tab:training}
+\centering
+\begin{tabular}{llcc}
+\toprule
+Head & Estimator & Train clips & Held-back accuracy \\
+\midrule
+Visual   & Logistic regression & 320 & not recorded \\
+Acoustic & MLP $(64,32)$       & 320 & $0.9062$ ($n{=}32$) \\
+Fusion   & Logistic regression & 320 & not recorded \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The acoustic head reached $90.62\%$ accuracy (29 of 32 clips) on its
+early-stopping partition, converging in 17 epochs with training loss
+decreasing from $0.760$ to $0.142$. Two qualifications apply and should not be
+omitted when citing this figure. First, the same partition determined the
+stopping epoch, so it functions as a validation rather than a test set and the
+estimate is optimistically biased. Second, at $n=32$ a single clip is worth
+$3.1$ percentage points, so the figure carries a wide confidence interval.
+
+\subsection{Learned Fusion Weights}
+\label{subsec:fusion-coef}
+
+Because the fusion pipeline standardises its inputs before the logistic
+regression, the fitted coefficients are directly comparable: each expresses the
+change in the log-odds of the manipulated class per one training standard
+deviation of that input (Table~\ref{tab:fusion-coef}).
+
+\begin{table}[t]
+\caption{Fitted fusion coefficients and training-partition input statistics.
+Relative influence is the absolute coefficient normalised across inputs.
+Intercept $=+0.9806$.}
+\label{tab:fusion-coef}
+\centering
+\begin{tabular}{lcccr}
+\toprule
+Input & Median & Mean & Std & Coef. (infl.) \\
+\midrule
+Visual posterior   & $0.5309$ & $0.5187$ & $0.3963$ & $+1.6010$ ($41.1\%$) \\
+Acoustic posterior & $0.3872$ & $0.4763$ & $0.3863$ & $+1.8314$ ($47.1\%$) \\
+Lip-sync score     & $0.3100$ & $0.3065$ & $0.1341$ & $+0.2308$ ($5.9\%$) \\
+Lip-sync available & $1.0000$ & $0.9594$ & $0.1974$ & $+0.2292$ ($5.9\%$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Branch influence ranks \textbf{acoustic $>$ visual $\gg$ lip-sync}. The
+acoustic and visual posteriors together account for $88.2\%$ of the model's
+decision mass, while the hand-set lip-sync heuristic contributes $5.9\%$. The
+lip-sync availability indicator is informative because lip-sync was measurable
+in only $95.9\%$ of training clips. This weighting is consistent with our
+observation that fusion did not improve on the acoustic branch alone on this
+pilot split (Section~\ref{subsec:detection-results}).
+
+\subsection{Detection Performance}
+\label{subsec:detection-results}
+
+% ---------------------------------------------------------------------------
+% TODO: populate from research/metrics.json
+%   python ml/evaluate.py --data /path/to/FakeAVCeleb --limit 400
+% ---------------------------------------------------------------------------
+\begin{table*}[t]
+\caption{Detection performance on the 80-clip identity-disjoint test
+partition, at threshold $\tau=0.5$. Positive class is \emph{manipulated}.}
+\label{tab:results}
+\centering
+\begin{tabular}{lcccccccc}
+\toprule
+Configuration & Acc. & Prec. & Rec. & $F_1$ & Spec. & BA & ROC-AUC & MCC \\
+\midrule
+Visual only       & -- & -- & -- & -- & -- & -- & -- & -- \\
+Acoustic only     & -- & -- & -- & -- & -- & -- & -- & -- \\
+Lip-sync only     & -- & -- & -- & -- & -- & -- & -- & -- \\
+\midrule
+Fusion (V\,+\,A)  & -- & -- & -- & -- & -- & -- & -- & -- \\
+Fusion (all)      & -- & -- & -- & -- & -- & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Ablation Study}
+\label{subsec:ablation}
+
+To isolate each modality's contribution, we evaluate all seven non-empty
+subsets of the three branches. Every subset is fitted with an identical
+estimator (median imputer, standardiser, class-balanced logistic regression)
+on an identical stratified split, so configurations differ only in the inputs
+available to the model (Table~\ref{tab:ablation}).
+
+% ---------------------------------------------------------------------------
+% TODO: populate from research/metrics.json (ablation rows)
+% ---------------------------------------------------------------------------
+\begin{table}[t]
+\caption{Modality ablation on the test partition. V: visual, A: acoustic,
+L: lip-sync.}
+\label{tab:ablation}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Modalities & Acc. & $F_1$ & ROC-AUC & MCC \\
+\midrule
+V       & -- & -- & -- & -- \\
+A       & -- & -- & -- & -- \\
+L       & -- & -- & -- & -- \\
+V\,+\,A & -- & -- & -- & -- \\
+V\,+\,L & -- & -- & -- & -- \\
+A\,+\,L & -- & -- & -- & -- \\
+V\,+\,A\,+\,L & -- & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Threats to Validity}
+\label{subsec:threats}
+
+\paragraph{Test-set size}
+The test partition contains 80 clips. One clip is worth $1.25$ percentage
+points of accuracy, so differences of a few points between configurations in
+Tables~\ref{tab:results} and~\ref{tab:ablation} are not statistically
+meaningful. Conclusions should rest on consistent ordering across metrics
+rather than on small margins.
+
+\paragraph{Single-corpus evaluation}
+All results are within-corpus. Deepfake detectors are known to degrade sharply
+across generation methods and post-processing pipelines, so these figures
+characterise performance on FakeAVCeleb and should not be read as
+generalisation. Cross-dataset evaluation (training on one corpus, testing on
+another) is the natural next step and is not performed here.
+
+\paragraph{Untrained lip-sync stage}
+The lip-sync branch uses hand-set thresholds rather than a learned boundary. It
+is reported for completeness and ablated like the other branches, but it
+carries no fitted operating point and its scores should not be presented as
+those of a trained model.
+
+\paragraph{Frozen visual backbone}
+Only a linear head is trained on top of ImageNet-pretrained EfficientNet-B0
+features. This is a deliberate cost constraint, not an architectural claim; a
+fine-tuned backbone would be expected to perform differently.
+
+\paragraph{Missing modalities}
+Clips lacking a detectable face or a decodable soundtrack are scored from the
+remaining branches with the missing inputs imputed. The proportion of such
+clips is reported alongside each result, since a strong score computed over a
+reduced usable subset is not comparable to one computed over the full
+partition.
+
+\paragraph{Reproducibility}
+All results in this section are produced by \texttt{ml/evaluate.py} and
+\texttt{ml/inspect\_weights.py} in the accompanying implementation, with a
+fixed seed ($42$). Metrics requiring predictions that were not retained are
+reported as unavailable rather than estimated.

@@ -36,15 +36,37 @@ def get_pipeline() -> InferencePipeline:
     it never looks at the video.
     """
     choice = settings.pipeline.lower()
-    if choice == "real":
-        from app.inference.real import RealPipeline  # imported lazily: heavy deps
+    if choice in {"learned", "real"}:
+        from app.inference.learned import LearnedPipeline
 
-        return RealPipeline()
-    if choice == "mock":
+        pipeline = LearnedPipeline()
+        if pipeline.is_loaded:
+            logger.info("inference pipeline: learned (weights from %s)", pipeline.weights_dir)
+            return pipeline
+        # Without weights every job would raise at analyse time and the user
+        # would see a stack trace per upload. Serve the heuristic baseline
+        # instead and say loudly, once, why.
+        logger.error(
+            "DEEPGUARD_PIPELINE=%s but the trained heads are missing from %s (%s). "
+            "Falling back to the heuristic baseline -- results will NOT come from the "
+            "trained models. Restore visual_head.joblib, audio_head.joblib and "
+            "fusion_head.joblib, then restart.",
+            choice,
+            pipeline.weights_dir,
+            ", ".join(pipeline.meta.get("weights_missing", [])) or "unknown",
+        )
+    elif choice == "mock":
+        logger.warning("inference pipeline: mock -- scores are random and ignore the video")
         return MockPipeline()
-    if choice != "heuristic":
+    elif choice != "heuristic":
         logger.warning("unknown DEEPGUARD_PIPELINE=%r; falling back to heuristic", choice)
 
     from app.inference.heuristic import HeuristicPipeline  # lazy: pulls in OpenCV
 
+    if choice == "heuristic":
+        logger.warning(
+            "inference pipeline: heuristic -- hand-set forensic thresholds, not the "
+            "trained models. Set DEEPGUARD_PIPELINE=learned in backend/.env to use "
+            "the trained heads in backend/weights/."
+        )
     return HeuristicPipeline()

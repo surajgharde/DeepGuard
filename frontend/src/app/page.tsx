@@ -15,22 +15,22 @@ import { MAX_UPLOAD_MB } from "@/lib/config";
 const PIPELINE_STEPS: { title: string; detail: string; icon: IconName }[] = [
   {
     title: "Visual",
-    detail: "EfficientNet-B0 over detected face crops, frame by frame.",
+    detail: "EfficientNet-B0 transfer-learning branch over detected face crops (learned pipeline).",
     icon: "eye",
   },
   {
     title: "Audio",
-    detail: "Wav2Vec2 embeddings classified by a lightweight MLP head.",
+    detail: "Learned audio features classified by a lightweight MLP head (research pipeline).",
     icon: "waveform",
   },
   {
     title: "Lip-sync",
-    detail: "SyncNet-style scoring of audio-visual alignment.",
+    detail: "Measured mouth-motion and speech-envelope alignment.",
     icon: "lips",
   },
   {
     title: "Fusion",
-    detail: "Branch scores combined into a single calibrated verdict.",
+    detail: "Branch scores combined by the configured fusion model.",
     icon: "layers",
   },
 ];
@@ -109,7 +109,7 @@ export default function AnalyzePage(): JSX.Element {
           <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-xs text-faint">
             {[
               "Runs entirely on your own backend",
-              "Grad-CAM evidence for every decision",
+              "visual evidence for every decision",
               "Exportable PDF report",
             ].map((point) => (
               <li key={point} className="flex items-center gap-1.5">

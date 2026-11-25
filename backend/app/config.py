@@ -26,8 +26,8 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "DeepGuard API"
-    # "heuristic" measures the uploaded file; "mock" invents scores without
-    # opening it (UI development only); "real" is the unimplemented ML stub.
+    # "heuristic" is the deterministic baseline; "learned" loads locally trained
+    # free-resource model heads; "mock" is UI development only.
     pipeline: str = "heuristic"
 
     database_url: str = f"sqlite:///{(BASE_DIR / 'deepguard.db').as_posix()}"
@@ -52,6 +52,28 @@ class Settings(BaseSettings):
     # URL prefixes for the two static mounts (see app/main.py)
     outputs_url_path: str = "/static"
     uploads_url_path: str = "/media"
+
+    @field_validator("database_url", mode="after")
+    @classmethod
+    def _anchor_sqlite_path(cls, value: str) -> str:
+        """Resolve a relative SQLite path against backend/, not the process CWD.
+
+        `.env.example` ships `sqlite:///./deepguard.db`, which SQLAlchemy reads
+        relative to wherever the server was launched from. Starting uvicorn
+        from the repo root instead of backend/ then opens a *different*,
+        empty database -- history silently disappears and seeding runs again.
+        """
+        for prefix in ("sqlite:///", "sqlite+pysqlite:///"):
+            if not value.startswith(prefix):
+                continue
+            raw = value[len(prefix):]
+            if not raw or raw.startswith("/") or raw == ":memory:":
+                return value  # absolute path, or in-memory
+            path = Path(raw)
+            if path.is_absolute():
+                return value
+            return f"{prefix}{(BASE_DIR / path).resolve().as_posix()}"
+        return value
 
     @field_validator("cors_origins", "allowed_extensions", mode="before")
     @classmethod

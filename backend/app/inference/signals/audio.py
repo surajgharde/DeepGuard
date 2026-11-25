@@ -97,6 +97,13 @@ class AudioAnalysis:
     features: dict[str, float] = field(default_factory=dict)
     raw: dict[str, float] = field(default_factory=dict)
     samples: np.ndarray | None = None
+    # The waveform exactly as ffmpeg decoded it, before peak normalisation.
+    # The heuristic features below are all scale-invariant, so they do not care
+    # which one they get -- but the learned audio head was trained on the raw
+    # decode (see ml/train_audio.py), and its MFCC/log-mel/RMS inputs shift with
+    # amplitude. Feeding it the normalised copy is a train/inference mismatch,
+    # so both are kept and `learned.py` reads this one.
+    samples_raw: np.ndarray | None = None
     sample_rate: int = SAMPLE_RATE
     envelope: np.ndarray | None = None  # frame energy at _HOP spacing
     envelope_hop_s: float = _HOP / SAMPLE_RATE
@@ -298,8 +305,10 @@ def analyse_audio(path: Path) -> AudioAnalysis:
                 "could be measured. This branch did not contribute to the verdict."
             ),
             samples=samples,
+            samples_raw=samples,
         )
 
+    decoded = samples
     samples = samples / peak
     energies = _energies(samples)
 
@@ -325,6 +334,7 @@ def analyse_audio(path: Path) -> AudioAnalysis:
                 "to be measured. This branch did not contribute to the verdict."
             ),
             samples=samples,
+            samples_raw=decoded,
             envelope=energies,
         )
 
@@ -339,5 +349,6 @@ def analyse_audio(path: Path) -> AudioAnalysis:
         features=features,
         raw={key: value for key, value in raw.items() if np.isfinite(value)},
         samples=samples,
+        samples_raw=decoded,
         envelope=energies,
     )

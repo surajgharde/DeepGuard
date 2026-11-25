@@ -253,7 +253,7 @@ export default function ResultPage(): JSX.Element {
       <ConfirmDialog
         open={confirming}
         title="Delete this analysis?"
-        body="The job record, the uploaded video and every generated Grad-CAM frame are removed from the server. This cannot be undone."
+        body="The job record, the uploaded video and every generated Visual evidence frame are removed from the server. This cannot be undone."
         detail={job.filename}
         confirmLabel="Delete permanently"
         busy={deleting}

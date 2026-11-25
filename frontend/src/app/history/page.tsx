@@ -75,7 +75,7 @@ export default function HistoryPage(): JSX.Element {
           <h1 className="text-3xl font-bold tracking-tight text-fg sm:text-4xl">Past analyses</h1>
           <p className="max-w-xl text-sm leading-relaxed text-muted">
             Every submitted clip, its verdict and confidence. Open one to review the full
-            multimodal breakdown and Grad-CAM evidence.
+            multimodal breakdown and visual evidence.
           </p>
         </div>
         <Link href="/" className="btn-primary">
@@ -168,7 +168,7 @@ export default function HistoryPage(): JSX.Element {
       <ConfirmDialog
         open={target !== null}
         title="Delete this analysis?"
-        body="The job record, the uploaded video and every generated Grad-CAM frame are removed from the server. This cannot be undone."
+        body="The job record, the uploaded video and every generated Visual evidence frame are removed from the server. This cannot be undone."
         detail={target?.filename}
         confirmLabel="Delete permanently"
         busy={deleting}
@@ -188,7 +188,7 @@ function EmptyState(): JSX.Element {
       <p className="mt-5 text-lg font-semibold text-fg">No analyses yet</p>
       <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted">
         Upload your first clip and it will appear here with its verdict, per-modality scores and
-        Grad-CAM evidence.
+        visual evidence.
       </p>
       <Link href="/" className="btn-primary mt-6">
         <Icon name="upload" className="h-4 w-4" weight={2} />

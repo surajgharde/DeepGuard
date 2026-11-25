@@ -1,28 +1,86 @@
-# Python
-__pycache__/
-*.py[cod]
+# ==========================================
+# Python environments and caches
+# ==========================================
 .venv/
 venv/
+__pycache__/
+*.py[cod]
 *.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
-# Backend runtime artefacts
-backend/deepguard.db
-backend/deepguard.db-journal
+# ==========================================
+# Secrets and local environment files
+# ==========================================
+.env
+.env.*
+!.env.example
+backend/.env
+frontend/.env.local
+
+# ==========================================
+# Datasets and research artefacts
+# ==========================================
+*.zip
+*.7z
+*.rar
+*.mp4
+*.avi
+*.mov
+*.wav
+*.mp3
+*.npz
+*.npy
+*.h5
+*.hdf5
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+manifest.csv
+lipsync_features.csv
+
+# Ignore model files by default
+*.joblib
+*.pkl
+*.pickle
+*.pt
+*.pth
+*.ckpt
+*.onnx
+
+# ==========================================
+# Include required DeepGuard trained models
+# ==========================================
+!backend/weights/
+!backend/weights/visual_head.joblib
+!backend/weights/audio_head.joblib
+!backend/weights/fusion_head.joblib
+!backend/weights/README.md
+!backend/weights/.gitkeep
+
+# ==========================================
+# Backend runtime data
+# ==========================================
 backend/uploads/*
 !backend/uploads/.gitkeep
+
 backend/outputs/*
 !backend/outputs/.gitkeep
-backend/.env
 
-# Node / Next.js
+# ==========================================
+# Node.js and Next.js
+# ==========================================
 node_modules/
 .next/
 out/
-frontend/.env.local
 *.tsbuildinfo
 next-env.d.ts
 
-# Editors / OS
+# ==========================================
+# Editors and operating system
+# ==========================================
 .DS_Store
 Thumbs.db
 .idea/

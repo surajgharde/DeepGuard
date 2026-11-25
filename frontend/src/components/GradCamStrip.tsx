@@ -8,7 +8,7 @@ interface GradCamStripProps {
   frames: string[];
 }
 
-/** Horizontal strip of Grad-CAM overlays, with a click-to-enlarge lightbox. */
+/** Horizontal strip of visual evidence frames, with a click-to-enlarge lightbox. */
 export function GradCamStrip({ frames }: GradCamStripProps): JSX.Element {
   const [active, setActive] = useState<number | null>(null);
 
@@ -44,7 +44,7 @@ export function GradCamStrip({ frames }: GradCamStripProps): JSX.Element {
     return (
       <div className="rounded-2xl border border-dashed border-line bg-panel/50 p-10 text-center">
         <Icon name="eye" className="mx-auto h-6 w-6 text-faint" />
-        <p className="mt-3 text-sm text-muted">No Grad-CAM frames were produced for this job.</p>
+        <p className="mt-3 text-sm text-muted">No visual evidence frames were produced for this job.</p>
       </div>
     );
   }
@@ -60,12 +60,12 @@ export function GradCamStrip({ frames }: GradCamStripProps): JSX.Element {
             type="button"
             onClick={() => setActive(index)}
             className="group relative w-52 shrink-0 snap-start overflow-hidden rounded-xl border border-line bg-black shadow-soft transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-accent/60 hover:shadow-lift sm:w-60"
-            aria-label={`Enlarge Grad-CAM frame ${index + 1} of ${frames.length}`}
+            aria-label={`Enlarge Visual evidence frame ${index + 1} of ${frames.length}`}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={src}
-              alt={`Grad-CAM overlay, frame ${index + 1}`}
+              alt={`visual evidence frame, frame ${index + 1}`}
               className="aspect-video w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.05]"
               loading="lazy"
             />
@@ -85,7 +85,7 @@ export function GradCamStrip({ frames }: GradCamStripProps): JSX.Element {
           onClick={close}
           role="dialog"
           aria-modal="true"
-          aria-label="Grad-CAM frame viewer"
+          aria-label="Visual evidence frame viewer"
         >
           <div
             className="w-full max-w-3xl animate-scale-in"
@@ -94,7 +94,7 @@ export function GradCamStrip({ frames }: GradCamStripProps): JSX.Element {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={activeSrc}
-              alt={`Grad-CAM overlay, frame ${(active ?? 0) + 1}, enlarged`}
+              alt={`visual evidence frame, frame ${(active ?? 0) + 1}, enlarged`}
               className="max-h-[75vh] w-full rounded-xl border border-white/10 object-contain"
             />
 

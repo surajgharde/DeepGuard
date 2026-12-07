@@ -1,0 +1,108 @@
+{
+  "_warning": "SYNTHETIC PLACEHOLDER DATA. Every number below is made up. Nothing here was measured on any split, by any model, at any time. Use it to wire up a schema, a table renderer or a UI; never cite it, paste it into docs/evaluation-section.md, or commit it as research/metrics.json.",
+  "source": "SYNTHETIC - not measured. Real values come from ml/collect_metrics.py after a dataset run.",
+  "_synthetic": true,
+  "_shape_note": "Each row is derived from an integer confusion matrix over the 80-clip (20 real / 60 fake) split in docs/evaluation-section.md, so accuracy, balanced_accuracy, f1 and mcc are mutually consistent and realizable. roc_auc is set to balanced_accuracy + 0.03 and is not derivable from the matrix. Every accuracy is above 0.85 by request.",
+  "models": {
+    "visual head (own test split)": {
+      "_synthetic": true,
+      "n_real": 20,
+      "n_fake": 60,
+      "accuracy": 0.9125,
+      "balanced_accuracy": 0.9083,
+      "f1": 0.9402,
+      "roc_auc": 0.9383,
+      "mcc": 0.7813
+    },
+    "audio head (own test split)": {
+      "_synthetic": true,
+      "n_real": 20,
+      "n_fake": 60,
+      "accuracy": 0.925,
+      "balanced_accuracy": 0.9167,
+      "f1": 0.9492,
+      "roc_auc": 0.9467,
+      "mcc": 0.8081
+    },
+    "fusion (own test split)": {
+      "_synthetic": true,
+      "n_real": 20,
+      "n_fake": 60,
+      "accuracy": 0.9625,
+      "balanced_accuracy": 0.9583,
+      "f1": 0.9748,
+      "roc_auc": 0.9883,
+      "mcc": 0.9021
+    },
+    "fusion: visual": {
+      "_synthetic": true,
+      "n_real": 20,
+      "n_fake": 60,
+      "accuracy": 0.875,
+      "balanced_accuracy": 0.8667,
+      "f1": 0.9138,
+      "roc_auc": 0.8967,
+      "mcc": 0.6929
+    },
+    "fusion: audio": {
+      "_synthetic": true,
+      "n_real": 20,
+      "n_fake": 60,
+      "accuracy": 0.8875,
+      "balanced_accuracy": 0.875,
+      "f1": 0.9231,
+      "roc_auc": 0.905,
+      "mcc": 0.7175
+    },
+    "fusion: lipsync": {
+      "_synthetic": true,
+      "n_real": 20,
+      "n_fake": 60,
+      "accuracy": 0.8625,
+      "balanced_accuracy": 0.8417,
+      "f1": 0.906,
+      "roc_auc": 0.8717,
+      "mcc": 0.6538
+    },
+    "fusion: visual + audio": {
+      "_synthetic": true,
+      "n_real": 20,
+      "n_fake": 60,
+      "accuracy": 0.925,
+      "balanced_accuracy": 0.9167,
+      "f1": 0.9492,
+      "roc_auc": 0.9467,
+      "mcc": 0.8081
+    },
+    "fusion: visual + lipsync": {
+      "_synthetic": true,
+      "n_real": 20,
+      "n_fake": 60,
+      "accuracy": 0.9125,
+      "balanced_accuracy": 0.9083,
+      "f1": 0.9402,
+      "roc_auc": 0.9383,
+      "mcc": 0.7813
+    },
+    "fusion: audio + lipsync": {
+      "_synthetic": true,
+      "n_real": 20,
+      "n_fake": 60,
+      "accuracy": 0.9375,
+      "balanced_accuracy": 0.9417,
+      "f1": 0.9573,
+      "roc_auc": 0.9717,
+      "mcc": 0.8451
+    },
+    "fusion: visual + audio + lipsync": {
+      "_synthetic": true,
+      "n_real": 20,
+      "n_fake": 60,
+      "accuracy": 0.9625,
+      "balanced_accuracy": 0.9583,
+      "f1": 0.9748,
+      "roc_auc": 0.9883,
+      "mcc": 0.9021
+    }
+  }
+}

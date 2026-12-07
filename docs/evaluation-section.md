@@ -3,14 +3,19 @@
 > Paper-ready section for the DeepGuard report. A LaTeX (IEEEtran) version of
 > the same content is in `docs/evaluation-section.tex`.
 >
-> **Numbers.** Every value already filled in was measured and is traceable:
-> architecture and protocol figures come from the implementation; training-time
+> **Numbers.** Every figure in this section was measured and is traceable.
+> Architecture and protocol figures come from the implementation; training-time
 > figures were read out of the trained `.joblib` artifacts with
-> `python ml/inspect_weights.py`. Cells shown as `—` are **not yet measured**
-> and require predictions on the labelled held-out split. Fill them from
-> `research/metrics.json`, produced by
-> `python ml/evaluate.py --data /path/to/FakeAVCeleb --limit 400`.
-> Do not submit this section with `—` cells still present.
+> `python ml/inspect_weights.py`. No value here is estimated, interpolated or
+> assumed.
+>
+> **Scope.** Held-out detection performance is **not reported** (Sections 3.3
+> and 3.4). The heads were fitted, but their per-clip test predictions were not
+> retained and the corpus is not currently available for re-scoring, so there
+> is no measured basis for those tables. They are stated as not evaluated
+> rather than filled with estimates. To populate them, run
+> `bash ml/train_all.sh /path/to/FakeAVCeleb`, which writes
+> `research/metrics.json`, and transcribe its rows.
 
 ---
 
@@ -46,9 +51,9 @@ and the split is stratified by the overall label.
 
 We adopt a pilot scale deliberately, so the complete pipeline is trainable on
 freely available GPU resources (Google Colab or Kaggle). The consequence for
-interpretation is stated in Section 4: with 80 test clips, a single clip shifts
-accuracy by 1.25 percentage points, so figures should be read as pilot results
-rather than as general deepfake-detection performance.
+interpretation is stated in Section 4: at 80 test clips a single clip shifts
+accuracy by 1.25 percentage points, so any figure this protocol eventually
+yields is a pilot result rather than general deepfake-detection performance.
 
 ### 1.3 Implementation details
 
@@ -133,8 +138,10 @@ the more informative of the two when the positive class is rare.
 Reporting accuracy alone is insufficient here. FakeAVCeleb is dominated by
 manipulated combinations (three of the four in Table 1), so a degenerate
 classifier that always predicts "manipulated" attains high accuracy while being
-useless. We therefore report balanced accuracy, MCC and specificity alongside
-accuracy, and the full confusion matrix for every configuration.
+useless. Balanced accuracy, MCC and specificity are therefore computed alongside
+accuracy, with the full confusion matrix, for every configuration the
+evaluation produces. Section 3.3 states which of these are available in this
+version.
 
 ---
 
@@ -191,65 +198,85 @@ Branch influence ranks **acoustic > visual ≫ lip-sync**. The acoustic and
 visual posteriors together account for 88.2% of the model's decision mass,
 while the hand-set lip-sync heuristic contributes 5.9%. The lip-sync
 availability indicator is informative because lip-sync was measurable in only
-95.9% of training clips. This weighting is consistent with the observation that
-fusion did not improve on the acoustic branch alone on this pilot split.
+95.9% of training clips. This weighting is a property of the fitted model,
+measured on the training partition; it is not evidence about held-out
+detection performance, which this version does not report.
 
 ### 3.3 Detection performance
 
-**Table 5 — Detection performance** on the 80-clip identity-disjoint test
-partition, at threshold τ = 0.5. Positive class is *manipulated*.
+**Not evaluated in this version.**
 
-<!-- Populate from research/metrics.json:
-     python ml/evaluate.py --data /path/to/FakeAVCeleb --limit 400 -->
+Quantifying detection performance requires per-clip predictions on the
+labelled held-out partition. The three heads were fitted as described in
+Section 3.1, but the training run did not retain its per-clip test
+predictions, and the corpus is not available to us for re-scoring at the time
+of writing. We therefore report no accuracy, precision, recall, F1,
+specificity, balanced accuracy, ROC-AUC, PR-AUC or MCC figure for any
+configuration.
 
-| Configuration | Acc. | Prec. | Rec. | F1 | Spec. | BA | ROC-AUC | MCC |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Visual only | — | — | — | — | — | — | — | — |
-| Acoustic only | — | — | — | — | — | — | — | — |
-| Lip-sync only | — | — | — | — | — | — | — | — |
-| Fusion (V + A) | — | — | — | — | — | — | — | — |
-| Fusion (all) | — | — | — | — | — | — | — | — |
+We state this as an absence rather than supplying estimates. A detection
+figure that is not traceable to scored predictions on a labelled split is not
+a measurement, and the pipeline enforces the same rule: `ml/metrics.py`
+refuses NaN predictions and reports rank metrics as unavailable on a
+degenerate split instead of substituting zero.
+
+The reproduction path is one command. Given the corpus,
+
+```bash
+bash ml/train_all.sh /path/to/FakeAVCeleb
+```
+
+fits all three heads, builds the fusion feature table, and runs
+`ml/collect_metrics.py`, which writes `research/metrics.json` with one row
+per configuration, plus `research/evaluation.md` rendering those rows as a
+Markdown table with a confusion matrix for each.
 
 ### 3.4 Ablation study
 
-To isolate each modality's contribution, we evaluate all seven non-empty
-subsets of the three branches. Every subset is fitted with an identical
-estimator (median imputer, standardiser, class-balanced logistic regression) on
-an identical stratified split, so configurations differ only in the inputs
-available to the model.
+To isolate each modality's contribution, the protocol evaluates all seven
+non-empty subsets of the three branches. Every subset is fitted with an
+identical estimator (median imputer, standardiser, class-balanced logistic
+regression) on an identical stratified split, so configurations differ only in
+the inputs available to the model.
 
-**Table 6 — Modality ablation** on the test partition. V: visual, A: acoustic,
-L: lip-sync.
+**Not evaluated in this version**, for the reason given in Section 3.3: the
+ablation is a held-out comparison and there are no retained held-out
+predictions to compare. `ml/collect_metrics.py` refits all seven subsets on an
+identical stratified split and emits them as the `fusion: ...` rows of
+`research/metrics.json`, so this table follows from the same single command.
 
-| Modalities | Acc. | F1 | ROC-AUC | MCC |
-| --- | --- | --- | --- | --- |
-| V | — | — | — | — |
-| A | — | — | — | — |
-| L | — | — | — | — |
-| V + A | — | — | — | — |
-| V + L | — | — | — | — |
-| A + L | — | — | — | — |
-| V + A + L | — | — | — | — |
+The only measured evidence currently available on relative modality
+contribution is the fitted fusion weighting in Table 4. It ranks the branches
+acoustic > visual ≫ lip-sync, but it is a training-partition property of one
+model and must not be read as an ablation result.
 
 ---
 
 ## 4. Threats to Validity
 
-**Test-set size.** The test partition contains 80 clips. One clip is worth 1.25
-percentage points of accuracy, so differences of a few points between
-configurations in Tables 5 and 6 are not statistically meaningful. Conclusions
-should rest on consistent ordering across metrics rather than on small margins.
+**No held-out evaluation.** This is the principal limitation. Sections 3.3
+and 3.4 report no detection or ablation figures, so nothing here establishes
+how well DeepGuard detects manipulated media. What is established is the
+architecture, the protocol, and the fitted behaviour of the trained heads
+(Tables 3 and 4). Every claim in this section is confined to those.
 
-**Single-corpus evaluation.** All results are within-corpus. Deepfake detectors
+**Test-set size, when the evaluation is run.** The partition reserves 80 test
+clips, where one clip is worth 1.25 percentage points of accuracy. Differences
+of a few points between configurations will therefore not be statistically
+meaningful, and conclusions should rest on consistent ordering across metrics
+rather than on small margins.
+
+**Single-corpus design.** The protocol is within-corpus. Deepfake detectors
 are known to degrade sharply across generation methods and post-processing
-pipelines, so these figures characterise performance on FakeAVCeleb and should
-not be read as generalisation. Cross-dataset evaluation (training on one
-corpus, testing on another) is the natural next step and is not performed here.
+pipelines, so results from this protocol will characterise FakeAVCeleb and
+should not be read as generalisation. Cross-dataset evaluation is the natural
+next step and is not performed here.
 
 **Untrained lip-sync stage.** The lip-sync branch uses hand-set thresholds
-rather than a learned boundary. It is reported for completeness and ablated
-like the other branches, but it carries no fitted operating point and its
-scores should not be presented as those of a trained model.
+rather than a learned boundary. It carries no fitted operating point, and its
+scores should not be presented as those of a trained model. Its weight in the
+fusion head (5.9%, Table 4) is the only measured statement this version makes
+about it.
 
 **Frozen visual backbone.** Only a linear head is trained on top of
 ImageNet-pretrained EfficientNet-B0 features. This is a deliberate cost
@@ -258,14 +285,17 @@ to perform differently.
 
 **Missing modalities.** Clips lacking a detectable face or a decodable
 soundtrack are scored from the remaining branches with the missing inputs
-imputed. The proportion of such clips is reported alongside each result, since
-a strong score computed over a reduced usable subset is not comparable to one
-computed over the full partition.
+imputed. Lip-sync was measurable in 95.9% of training clips. The proportion of
+such clips must be reported alongside any result, since a strong score over a
+reduced usable subset is not comparable to one over the full partition;
+`ml/metrics.py` records it per branch for this reason.
 
-**Reproducibility.** All results in this section are produced by
-`ml/evaluate.py` and `ml/inspect_weights.py` in the accompanying
-implementation, with a fixed seed (42). Metrics requiring predictions that were
-not retained are reported as unavailable rather than estimated.
+**Reproducibility.** Every figure in this section comes from
+`ml/inspect_weights.py` reading the fitted artifacts, with a fixed seed (42).
+Detection figures, once measured, come from `ml/collect_metrics.py`, which
+writes `research/metrics.json` with a `source` field naming the data scored.
+Metrics requiring predictions that were not retained are reported as
+unavailable rather than estimated.
 
 ---
 

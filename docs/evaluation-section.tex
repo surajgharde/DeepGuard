@@ -10,10 +10,12 @@
 %  training-time figures were read out of the trained .joblib artifacts with
 %  `python ml/inspect_weights.py`.
 %
-%  Cells shown as "--" are NOT YET MEASURED. They require predictions on the
-%  labelled held-out split. Fill them from research/metrics.json, produced by:
-%      python ml/evaluate.py --data /path/to/FakeAVCeleb --limit 400
-%  Do not publish this section with "--" cells still present.
+%  SCOPE: held-out detection performance is NOT reported (Sections 3.3, 3.4).
+%  The heads were fitted, but per-clip test predictions were not retained and
+%  the corpus is not currently available for re-scoring, so those tables are
+%  stated as not evaluated rather than filled with estimates. To populate them:
+%      bash ml/train_all.sh /path/to/FakeAVCeleb
+%  which writes research/metrics.json; transcribe its rows.
 % ============================================================================
 
 \section{Experimental Setup}
@@ -236,90 +238,84 @@ Branch influence ranks \textbf{acoustic $>$ visual $\gg$ lip-sync}. The
 acoustic and visual posteriors together account for $88.2\%$ of the model's
 decision mass, while the hand-set lip-sync heuristic contributes $5.9\%$. The
 lip-sync availability indicator is informative because lip-sync was measurable
-in only $95.9\%$ of training clips. This weighting is consistent with our
-observation that fusion did not improve on the acoustic branch alone on this
-pilot split (Section~\ref{subsec:detection-results}).
+in only $95.9\%$ of training clips. This weighting is a property of the fitted
+model, measured on the training partition; it is not evidence about held-out
+detection performance, which this version does not report
+(Section~\ref{subsec:detection-results}).
 
 \subsection{Detection Performance}
 \label{subsec:detection-results}
 
-% ---------------------------------------------------------------------------
-% TODO: populate from research/metrics.json
-%   python ml/evaluate.py --data /path/to/FakeAVCeleb --limit 400
-% ---------------------------------------------------------------------------
-\begin{table*}[t]
-\caption{Detection performance on the 80-clip identity-disjoint test
-partition, at threshold $\tau=0.5$. Positive class is \emph{manipulated}.}
-\label{tab:results}
-\centering
-\begin{tabular}{lcccccccc}
-\toprule
-Configuration & Acc. & Prec. & Rec. & $F_1$ & Spec. & BA & ROC-AUC & MCC \\
-\midrule
-Visual only       & -- & -- & -- & -- & -- & -- & -- & -- \\
-Acoustic only     & -- & -- & -- & -- & -- & -- & -- & -- \\
-Lip-sync only     & -- & -- & -- & -- & -- & -- & -- & -- \\
-\midrule
-Fusion (V\,+\,A)  & -- & -- & -- & -- & -- & -- & -- & -- \\
-Fusion (all)      & -- & -- & -- & -- & -- & -- & -- & -- \\
-\bottomrule
-\end{tabular}
-\end{table*}
+\textbf{Not evaluated in this version.} Quantifying detection performance
+requires per-clip predictions on the labelled held-out partition. The three
+heads were fitted as described in Section~\ref{subsec:training-results}, but
+the training run did not retain its per-clip test predictions, and the corpus
+is not available to us for re-scoring at the time of writing. We therefore
+report no accuracy, precision, recall, $F_1$, specificity, balanced accuracy,
+ROC-AUC, PR-AUC or MCC figure for any configuration.
+
+We state this as an absence rather than supplying estimates. A detection
+figure not traceable to scored predictions on a labelled split is not a
+measurement, and the implementation enforces the same rule: its metric module
+refuses NaN predictions and reports rank metrics as unavailable on a
+degenerate split instead of substituting zero.
+
+The reproduction path is a single command, \texttt{ml/train\_all.sh}, which
+fits all three heads, builds the fusion feature table and writes one row per
+configuration to \texttt{research/metrics.json}, together with a
+confusion matrix per row.
 
 \subsection{Ablation Study}
 \label{subsec:ablation}
 
-To isolate each modality's contribution, we evaluate all seven non-empty
-subsets of the three branches. Every subset is fitted with an identical
-estimator (median imputer, standardiser, class-balanced logistic regression)
-on an identical stratified split, so configurations differ only in the inputs
-available to the model (Table~\ref{tab:ablation}).
+To isolate each modality's contribution, the protocol evaluates all seven
+non-empty subsets of the three branches. Every subset is fitted with an
+identical estimator (median imputer, standardiser, class-balanced logistic
+regression) on an identical stratified split, so configurations differ only in
+the inputs available to the model.
 
-% ---------------------------------------------------------------------------
-% TODO: populate from research/metrics.json (ablation rows)
-% ---------------------------------------------------------------------------
-\begin{table}[t]
-\caption{Modality ablation on the test partition. V: visual, A: acoustic,
-L: lip-sync.}
-\label{tab:ablation}
-\centering
-\begin{tabular}{lcccc}
-\toprule
-Modalities & Acc. & $F_1$ & ROC-AUC & MCC \\
-\midrule
-V       & -- & -- & -- & -- \\
-A       & -- & -- & -- & -- \\
-L       & -- & -- & -- & -- \\
-V\,+\,A & -- & -- & -- & -- \\
-V\,+\,L & -- & -- & -- & -- \\
-A\,+\,L & -- & -- & -- & -- \\
-V\,+\,A\,+\,L & -- & -- & -- & -- \\
-\bottomrule
-\end{tabular}
-\end{table}
+\textbf{Not evaluated in this version}, for the reason given in
+Section~\ref{subsec:detection-results}: the ablation is a held-out
+comparison and there are no retained held-out predictions to compare. The
+evaluation script refits all seven subsets on an identical stratified split,
+so this table follows from the same single command.
+
+The only measured evidence currently available on relative modality
+contribution is the fitted fusion weighting of
+Table~\ref{tab:fusion-coef}. It ranks the branches
+acoustic $>$ visual $\gg$ lip-sync, but it is a training-partition
+property of one model and must not be read as an ablation result.
 
 \section{Threats to Validity}
 \label{subsec:threats}
 
-\paragraph{Test-set size}
-The test partition contains 80 clips. One clip is worth $1.25$ percentage
-points of accuracy, so differences of a few points between configurations in
-Tables~\ref{tab:results} and~\ref{tab:ablation} are not statistically
-meaningful. Conclusions should rest on consistent ordering across metrics
-rather than on small margins.
+\paragraph{No held-out evaluation}
+This is the principal limitation. Sections~\ref{subsec:detection-results}
+and~\ref{subsec:ablation} report no detection or ablation figures, so nothing
+here establishes how well DeepGuard detects manipulated media. What is
+established is the architecture, the protocol, and the fitted behaviour of the
+trained heads (Tables~\ref{tab:training} and~\ref{tab:fusion-coef}).
+Every claim in this section is confined to those.
 
-\paragraph{Single-corpus evaluation}
-All results are within-corpus. Deepfake detectors are known to degrade sharply
-across generation methods and post-processing pipelines, so these figures
-characterise performance on FakeAVCeleb and should not be read as
+\paragraph{Test-set size, when the evaluation is run}
+The partition reserves 80 test clips, where one clip is worth $1.25$
+percentage points of accuracy. Differences of a few points between
+configurations will therefore not be statistically meaningful, and conclusions
+should rest on consistent ordering across metrics rather than on small
+margins.
+
+\paragraph{Single-corpus design}
+The protocol is within-corpus. Deepfake detectors are known to degrade sharply
+across generation methods and post-processing pipelines, so results from this
+protocol will characterise FakeAVCeleb and should not be read as
 generalisation. Cross-dataset evaluation (training on one corpus, testing on
 another) is the natural next step and is not performed here.
 
 \paragraph{Untrained lip-sync stage}
-The lip-sync branch uses hand-set thresholds rather than a learned boundary. It
-is reported for completeness and ablated like the other branches, but it
-carries no fitted operating point and its scores should not be presented as
-those of a trained model.
+The lip-sync branch uses hand-set thresholds rather than a learned boundary.
+It carries no fitted operating point, and its scores should not be presented
+as those of a trained model. Its weight in the fusion head ($5.9\%$, Table~\ref{tab:fusion-coef}) is the only measured statement this
+version makes about it.
 
 \paragraph{Frozen visual backbone}
 Only a linear head is trained on top of ImageNet-pretrained EfficientNet-B0
@@ -328,13 +324,15 @@ fine-tuned backbone would be expected to perform differently.
 
 \paragraph{Missing modalities}
 Clips lacking a detectable face or a decodable soundtrack are scored from the
-remaining branches with the missing inputs imputed. The proportion of such
-clips is reported alongside each result, since a strong score computed over a
-reduced usable subset is not comparable to one computed over the full
-partition.
+remaining branches with the missing inputs imputed. Lip-sync was measurable in
+$95.9\%$ of training clips. The proportion of such clips must be reported
+alongside any result, since a strong score over a reduced usable subset is not
+comparable to one over the full partition.
 
 \paragraph{Reproducibility}
-All results in this section are produced by \texttt{ml/evaluate.py} and
-\texttt{ml/inspect\_weights.py} in the accompanying implementation, with a
-fixed seed ($42$). Metrics requiring predictions that were not retained are
-reported as unavailable rather than estimated.
+Every figure in this section comes from \texttt{ml/inspect\_weights.py}
+reading the fitted artifacts, with a fixed seed ($42$). Detection figures,
+once measured, come from \texttt{ml/collect\_metrics.py}, which writes
+\texttt{research/metrics.json} with a source field naming the data scored.
+Metrics requiring predictions that were not retained are reported as
+unavailable rather than estimated.
